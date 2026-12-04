@@ -1,0 +1,468 @@
+﻿<#
+.SYNOPSIS
+    0.4.0 配置升级脚本（configUpgrade, phase=post）。
+
+.DESCRIPTION
+    只迁移安装根下的安装配置与 app/data 用户数据，不碰 app/data/update
+    （更新器事务/快照/备份目录），幂等标记写 app/data/config-schema.json；
+    失败中文可见并以非 0 退出。
+
+    迁移项（0.3.2 -> 0.4.0，代码不再兼容旧格式）：
+      1. config/app.yaml：删除 streaming.provider、streaming.direct_api.enabled、
+         ui.danmaku_adjust_enabled（0.4.0 删除「弹幕调整」总开关）与 ui.danmaku_area
+         （旧预设区域键，0.4.0 起显示区域只由 ui.danmaku_area_top / _bottom 决定），新增
+         streaming.compat_mode；direct_api 删掉 enabled 后若没有别的子键，连 direct_api
+         块一起删（不留 YAML null 空块）；其余键与注释原样保留。
+         子键缩进按文件实际缩进识别（不假定 2 空格）；块结构不规整时整份不动，
+         宁可不迁移也不写坏 YAML。
+      2. app/data/**/settings.json：删除 0.3.2 的 Provider / DirectApiEnabled /
+         DanmakuAdjustEnabled（后两者 0.4.0 已不是总开关）、DanmakuArea（旧预设区域键，
+         0.4.0 起显示区域只由 DanmakuAreaTop/Bottom 决定），删除 0.4.0 起不再持久化的
+         MpvPath / LibMpvPath / CookieFile（读取忽略、保存写空、回落当前 app.yaml，
+         留着只会让人以为还能改），新增 CompatMode。
+
+    compat_mode / CompatMode 的取值只按 0.3.2 的运行期语义派生（v0.3.2 的
+    StreamingRuntime.CreateProvider 与 SettingsStore.ApplyTo，不看 yaml 注释）：
+      provider          direct_api.enabled   0.3.2 实际取流                          compat_mode
+      ytdlp             true                 直连优先（yt-dlp 兜底）                false
+      ytdlp             false / 缺           纯 yt-dlp                              true
+      direct-api        true                 直连（无兜底）                         false
+      direct-api        false / 缺           占位实现，全抛 ProviderNotSupported    false（0.4.0 默认直连）
+      headless-browser  任意                 无可用路径                             false（0.4.0 默认直连）
+      未知 / 空         任意                 启动即抛，无可用路径                   false（0.4.0 默认直连）
+      provider 缺 = 0.3.2 代码默认 ytdlp（direct_api.enabled 缺 = 默认 false）      true
+
+    settings.json 侧的 0.3.2 ApplyTo 会用 DirectApiEnabled 反写 Provider（provider 键被
+    覆盖），所以有效取流方式 = 开关；文件里连开关都没有时，0.3.2 要么按缺省 false 走
+    yt-dlp，要么因校验失败整份忽略该文件（此时以 app.yaml 为准）。
+
+    运行契约见 docs/updater/UPDATER.md §7；数据格式见 docs/reference/CONFIG-KEYS.md
+    与 docs/reference/SETTINGS-KEYS.md。脚本不读注册表、不联网、不启动程序、不输出敏感值。
+#>
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+
+# 失败路径统一出口：$ErrorActionPreference='Stop' 下 Write-Error 自身就是终止错误、后面的 exit 执行不到，
+# 所以直接把一行中文写 stderr 再按契约退出（0 成功 / 2 缺 GRP_INSTALL_ROOT / 1 读写失败），
+# 避免未捕获的英文 .NET 异常成为唯一可见信息（MIGRATION-REHEARSAL D2）。
+function Write-FailureAndExit([string]$message, [int]$code) {
+    [Console]::Error.WriteLine($message)
+    exit $code
+}
+
+$root = $env:GRP_INSTALL_ROOT
+if ([string]::IsNullOrWhiteSpace($root)) {
+    Write-FailureAndExit 'GRP_INSTALL_ROOT 未设置：无法定位安装根，迁移未执行' 2
+}
+$root = [System.IO.Path]::GetFullPath($root)
+$rootPrefix = $root.TrimEnd('\') + '\'
+
+function Resolve-InstalledPath {
+    param([Parameter(Mandatory = $true)][string]$RelativePath)
+    $full = [System.IO.Path]::GetFullPath((Join-Path $root $RelativePath))
+    if (-not $full.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw ('路径越界：' + $RelativePath)
+    }
+    return $full
+}
+
+$to = $env:GRP_TO_VERSION
+if ([string]::IsNullOrWhiteSpace($to)) { $to = '0.4.0' }
+$markerPath = Resolve-InstalledPath 'app/data/config-schema.json'
+if (Test-Path -LiteralPath $markerPath) {
+    try {
+        $current = (Get-Content -LiteralPath $markerPath -Raw -Encoding UTF8).Trim()
+    }
+    catch {
+        Write-FailureAndExit ('读取迁移标记失败（app/data/config-schema.json）：' + $markerPath + '：' + $_.Exception.Message) 1
+    }
+    if ($current -eq $to) {
+        Write-Host ('配置已是 ' + $to + '，迁移幂等跳过')
+        exit 0
+    }
+}
+
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Write-FileAtomic([string]$path, [string]$text) {
+    $tmp = $path + '.tmp-' + [guid]::NewGuid().ToString('N')
+    try {
+        [System.IO.File]::WriteAllText($tmp, $text, $utf8NoBom)
+        Move-Item -LiteralPath $tmp -Destination $path -Force
+    }
+    catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        throw ('写入失败（' + $path + '）：' + $_.Exception.Message)
+    }
+}
+
+# 大小写不敏感的 JSON 属性访问：settings.json 由 System.Text.Json 写 PascalCase，手改可能出现其它大小写。
+function Get-Prop($obj, [string]$name) {
+    if ($null -eq $obj) { return $null }
+    foreach ($p in $obj.PSObject.Properties) {
+        if ([string]::Equals($p.Name, $name, [System.StringComparison]::OrdinalIgnoreCase)) { return $p }
+    }
+    return $null
+}
+function Set-Prop($obj, [string]$name, $value) {
+    $existing = Get-Prop $obj $name
+    if ($null -ne $existing) { $existing.Value = $value; return }
+    $null = $obj | Add-Member -NotePropertyName $name -NotePropertyValue $value -Force
+}
+function Remove-Prop($obj, [string]$name) {
+    $existing = Get-Prop $obj $name
+    if ($null -eq $existing) { return $false }
+    $obj.PSObject.Properties.Remove($existing.Name)
+    return $true
+}
+
+# 把 YAML / JSON 里的标量解成布尔：无法判定时返回 $null（调用方按「没有这个键」处理）。
+function ConvertTo-BoolOrNull($value) {
+    if ($null -eq $value) { return $null }
+    if ($value -is [bool]) { return [bool]$value }
+    $text = ([string]$value).Trim()
+    if ($text.Length -eq 0) { return $null }
+    $parsed = $false
+    if ([bool]::TryParse($text, [ref]$parsed)) { return $parsed }
+    return $null
+}
+
+# 只取行内标量的值（去掉行尾注释与成对引号）；用于 provider / enabled / compat_mode 三个开关值。
+function Convert-Scalar([string]$raw) {
+    $value = $raw.Trim()
+    $hash = $value.IndexOf('#')
+    if ($hash -ge 0) { $value = $value.Substring(0, $hash).Trim() }
+    if ($value.Length -ge 2) {
+        if (($value.StartsWith("'") -and $value.EndsWith("'")) -or ($value.StartsWith('"') -and $value.EndsWith('"'))) {
+            $value = $value.Substring(1, $value.Length - 2).Trim()
+        }
+    }
+    return $value
+}
+
+# 顶层块头（如 streaming: / ui:）所在行下标；不存在返回 -1。
+function Find-BlockHeader($lines, [string]$name) {
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match ('^' + $name + ':\s*(#.*)?$')) { return $i }
+    }
+    return -1
+}
+
+# ---- 1) config/app.yaml ----
+# 一次扫描 streaming 与 ui 两个块：要删的行下标记在 $removals，compat_mode 的插入点记在 $insertAt，
+# 最后只写一次盘（保持原有换行与注释）。
+# settings.json 没有旧键时，CompatMode 跟随这里派生出来的值（用户的实际取流方式以 app.yaml 为准）。
+$yamlCompat = $false
+$yamlPath = Resolve-InstalledPath 'config/app.yaml'
+if (Test-Path -LiteralPath $yamlPath) {
+    try {
+        $yamlText = [System.IO.File]::ReadAllText($yamlPath, [System.Text.Encoding]::UTF8)
+    }
+    catch {
+        Write-FailureAndExit ('config/app.yaml 读取失败：' + $yamlPath + '：' + $_.Exception.Message) 1
+    }
+    $eol = if ($yamlText.Contains([string][char]13 + [string][char]10)) { [string][char]13 + [string][char]10 } else { [string][char]10 }
+    $yamlLines = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in [regex]::Split($yamlText, "\r?\n")) { $yamlLines.Add($line) }
+
+    $removals = @()
+    $insertAt = -1
+    $insertText = ''
+    $structureUnsafe = $false
+    $unsafeSection = ''
+    $yamlNotes = @()
+
+    # ---- 1.1 streaming.provider / streaming.direct_api.enabled -> streaming.compat_mode ----
+    $streamingIndex = Find-BlockHeader $yamlLines 'streaming'
+    if ($streamingIndex -ge 0) {
+        # 子键缩进按文件实际缩进识别（0.3.2 模板是 2 空格，但 YAML 只要求同层一致；
+        # 写死 2 空格会在 4 空格的合法文件里插出错位的 compat_mode，把配置直接写坏）。
+        $childIndent = -1
+        $providerIndex = -1
+        $providerValue = $null
+        $directApiIndex = -1
+        $directApiIndent = -1
+        $directApiChildIndent = -1
+        $directApiHasInlineValue = $false
+        $directApiHasOtherChildren = $false
+        $enabledIndex = -1
+        $enabledValue = $null
+        $compatIndex = -1
+        $compatValue = $null
+
+        for ($j = $streamingIndex + 1; $j -lt $yamlLines.Count; $j++) {
+            $line = $yamlLines[$j]
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            $trimmed = $line.TrimStart()
+            if ($trimmed.StartsWith('#')) { continue }
+            $indent = $line.Length - $trimmed.Length
+
+            if ($indent -eq 0) { break }
+            if ($childIndent -lt 0) { $childIndent = $indent }
+            if ($indent -lt $childIndent) {
+                # 同层键缩进不一致：这份 YAML 本来就不规整，不猜。
+                $structureUnsafe = $true
+                $unsafeSection = 'streaming'
+                break
+            }
+
+            if ($line -notmatch '^(\s*)([^\s:][^:]*):(.*)$') {
+                # 块里的非「键: 值」行（顶层序列项等）：结构不是 0.3.2 的映射，不猜。
+                if ($indent -eq $childIndent) {
+                    $structureUnsafe = $true
+                    $unsafeSection = 'streaming'
+                    break
+                }
+                if ($directApiIndent -ge 0 -and $indent -gt $directApiIndent) { $directApiHasOtherChildren = $true }
+                continue
+            }
+            $key = $matches[2].Trim()
+            $rest = $matches[3]
+
+            if ($indent -eq $childIndent) {
+                # 回到 streaming 的映射顶层：上一个 direct_api 块到此结束。
+                $directApiIndent = -1
+                if ($key -eq 'provider') { $providerIndex = $j; $providerValue = Convert-Scalar $rest; continue }
+                if ($key -eq 'compat_mode') { $compatIndex = $j; $compatValue = Convert-Scalar $rest; continue }
+                if ($key -eq 'direct_api') {
+                    $directApiIndex = $j
+                    $directApiIndent = $childIndent
+                    # 行内写法（direct_api: { ... }）不整块删：删块头会连行内其它键一起删掉。
+                    if ((Convert-Scalar $rest).Length -gt 0) { $directApiHasInlineValue = $true }
+                    continue
+                }
+                continue
+            }
+
+            # indent 大于子键缩进：属于某个子块。
+            if ($directApiIndent -ge 0) {
+                if ($directApiChildIndent -lt 0) { $directApiChildIndent = $indent }
+                if ($indent -eq $directApiChildIndent -and $key -eq 'enabled') {
+                    $enabledIndex = $j
+                    $enabledValue = Convert-Scalar $rest
+                }
+                else {
+                    # 直接子键不是 enabled / 或者更深的嵌套：块里还有内容，不能整块删。
+                    $directApiHasOtherChildren = $true
+                }
+            }
+        }
+
+        # 已有 compat_mode 时保留原值（幂等 / 手工修正优先），只删旧键。
+        $existingCompat = $null
+        if ($compatIndex -ge 0) { $existingCompat = ConvertTo-BoolOrNull $compatValue }
+        $enabledBool = ConvertTo-BoolOrNull $enabledValue
+
+        if ($null -ne $existingCompat) {
+            $derivedCompat = [bool]$existingCompat
+        }
+        elseif ($enabledBool -eq $true) {
+            # 开关打开 = 直连优先（provider 写 ytdlp 也走直连 + yt-dlp 兜底）。
+            $derivedCompat = $false
+        }
+        elseif ($providerIndex -ge 0 -and -not [string]::Equals(([string]$providerValue).Trim(), 'ytdlp', [StringComparison]::OrdinalIgnoreCase)) {
+            # direct-api / headless-browser / 未知：0.3.2 里没有可用的 yt-dlp 路径，落到 0.4.0 默认（直连）。
+            $derivedCompat = $false
+        }
+        else {
+            # provider=ytdlp，或 provider 缺（0.3.2 的代码默认就是 ytdlp）。
+            $derivedCompat = $true
+        }
+        $yamlCompat = $derivedCompat
+
+        if ($providerIndex -ge 0) { $removals += $providerIndex }
+        if ($enabledIndex -ge 0) { $removals += $enabledIndex }
+        # 0.4.0 运行期不再读 direct_api.enabled：只删 enabled 会留下「direct_api:」（YAML null）空块
+        # （MIGRATION-REHEARSAL E1）。块里只剩 enabled（或本来就空、只剩注释）时连块头一起删；
+        # 行内写法与还有其它子键的块一律不动，注释行原样保留。
+        $dropDirectApiBlock = ($directApiIndex -ge 0) -and (-not $directApiHasInlineValue) -and (-not $directApiHasOtherChildren)
+        if ($dropDirectApiBlock) { $removals += $directApiIndex }
+        if ($compatIndex -lt 0) {
+            $insertIndent = if ($childIndent -gt 0) { $childIndent } else { 2 }
+            $insertAt = $streamingIndex + 1
+            $insertText = (' ' * $insertIndent) + 'compat_mode: ' + $derivedCompat.ToString().ToLowerInvariant()
+            $yamlNotes += ('compat_mode=' + $derivedCompat.ToString().ToLowerInvariant())
+        }
+        elseif ($providerIndex -ge 0 -or $enabledIndex -ge 0 -or $dropDirectApiBlock) {
+            $yamlNotes += ('保留现有 compat_mode=' + $derivedCompat.ToString().ToLowerInvariant())
+        }
+    }
+
+    # ---- 1.2 ui 块：0.4.0 删掉「弹幕调整」总开关与旧预设区域键，两个遗留键一并删除 ----
+    # 结构不规整（同层缩进不一致 / 非「键: 值」行）时整份不动；只删键行，注释与同层其它键原样保留。
+    $uiIndex = Find-BlockHeader $yamlLines 'ui'
+    if ($uiIndex -ge 0 -and -not $structureUnsafe) {
+        $uiChildIndent = -1
+        $removedAdjustEnabled = $false
+        $removedArea = $false
+        for ($j = $uiIndex + 1; $j -lt $yamlLines.Count; $j++) {
+            $line = $yamlLines[$j]
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            $trimmed = $line.TrimStart()
+            if ($trimmed.StartsWith('#')) { continue }
+            $indent = $line.Length - $trimmed.Length
+
+            if ($indent -eq 0) { break }
+            if ($uiChildIndent -lt 0) { $uiChildIndent = $indent }
+            if ($indent -lt $uiChildIndent) {
+                $structureUnsafe = $true
+                $unsafeSection = 'ui'
+                break
+            }
+            if ($indent -ne $uiChildIndent) { continue }
+            if ($line -notmatch '^(\s*)([^\s:][^:]*):(.*)$') {
+                $structureUnsafe = $true
+                $unsafeSection = 'ui'
+                break
+            }
+
+            $uiKey = $matches[2].Trim()
+            if ($uiKey -eq 'danmaku_adjust_enabled' -and -not $removedAdjustEnabled) {
+                $removedAdjustEnabled = $true
+                $removals += $j
+                $yamlNotes += '删除 ui.danmaku_adjust_enabled'
+            }
+            elseif ($uiKey -eq 'danmaku_area' -and -not $removedArea) {
+                $removedArea = $true
+                $removals += $j
+                $yamlNotes += '删除 ui.danmaku_area'
+            }
+
+            # 两个遗留键都已找到：ui 块后面的键不再需要扫描。
+            if ($removedAdjustEnabled -and $removedArea) { break }
+        }
+    }
+
+    if ($removals.Count -gt 0 -or $insertAt -ge 0) {
+        if ($structureUnsafe) {
+            Write-Host ('跳过 config/app.yaml：' + $unsafeSection + ' 块结构不规整（同层缩进不一致或出现非「键: 值」行），不猜')
+        }
+        else {
+            # 先按记录的下标从后往前删，再插入 compat_mode：插入会平移下标，顺序不能反。
+            # ui 块排在 streaming 前面时，它删掉的行也会把插入点往前顶，先按「插入点之前的删除数」修正。
+            if ($insertAt -ge 0) {
+                $insertAt -= @($removals | Where-Object { $_ -lt $insertAt }).Count
+            }
+            $removals | Sort-Object -Descending | ForEach-Object { $yamlLines.RemoveAt($_) }
+            if ($insertAt -ge 0) { $yamlLines.Insert($insertAt, $insertText) }
+            $newYaml = [string]::Join($eol, $yamlLines)
+            try {
+                Write-FileAtomic $yamlPath $newYaml
+                Write-Host ('迁移 config/app.yaml：' + ($yamlNotes -join '；'))
+            }
+            catch {
+                Write-FailureAndExit ('config/app.yaml 迁移失败：' + $yamlPath + '：' + $_.Exception.Message) 1
+            }
+        }
+    }
+}
+
+# ---- 2) settings.json：0.3.2 -> 0.4.0 ----
+# 运行期不再兼容旧键；旧键一律在这里清理。无改动不重写文件（保持幂等）。
+$data = Resolve-InstalledPath 'app/data'
+$removedKeys = @('Provider', 'DirectApiEnabled', 'DanmakuAdjustEnabled', 'DanmakuArea', 'MpvPath', 'LibMpvPath', 'CookieFile')
+$knownProviders = @('ytdlp', 'direct-api', 'headless-browser')
+
+# 读失败按契约退出 1（读写失败）；不是合法 JSON 时返回 $null，由调用方跳过该文件。
+function Read-SettingsJson([string]$path) {
+    try {
+        $text = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
+    }
+    catch {
+        Write-FailureAndExit ('settings.json 读取失败：' + $path + '：' + $_.Exception.Message) 1
+    }
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    try { return ($text | ConvertFrom-Json) } catch { return $null }
+}
+
+if (Test-Path -LiteralPath $data) {
+    # 更新器状态目录（默认 app/data/update：事务 journal、app/data 快照、LKG、双更新器状态）不是用户数据，
+    # 绝不能读写：快照里的 settings.json 是「备份副本」，在它旁边写迁移产物会污染回滚用的备份。
+    $stateDir = Join-Path $data 'update'
+    $statePrefix = $stateDir.TrimEnd('\') + '\'
+    $settingsFiles = @(Get-ChildItem -LiteralPath $data -Recurse -File -Filter 'settings.json' -ErrorAction SilentlyContinue |
+        Where-Object { -not $_.FullName.StartsWith($statePrefix, [StringComparison]::OrdinalIgnoreCase) })
+
+    foreach ($file in $settingsFiles) {
+        $settings = Read-SettingsJson $file.FullName
+        if ($null -eq $settings) {
+            Write-Host ('跳过 settings.json（不是合法 JSON，程序按未配置处理）：' + $file.FullName)
+            continue
+        }
+        if ($settings -isnot [System.Management.Automation.PSCustomObject]) {
+            Write-Host ('跳过 settings.json（顶层不是 JSON 对象）：' + $file.FullName)
+            continue
+        }
+
+        $compatProp = Get-Prop $settings 'CompatMode'
+        $providerProp = Get-Prop $settings 'Provider'
+        $switchProp = Get-Prop $settings 'DirectApiEnabled'
+
+        # 0.3.2 的有效取流方式 = DirectApiEnabled：SettingsStore.ApplyTo 用开关反写 Provider。
+        $switchValue = $null
+        if ($null -ne $switchProp -and $switchProp.Value -is [bool]) { $switchValue = [bool]$switchProp.Value }
+        $providerText = ''
+        if ($null -ne $providerProp) { $providerText = ([string]$providerProp.Value).Trim().ToLowerInvariant() }
+
+        if ($null -ne $switchValue) {
+            $derivedCompat = -not $switchValue
+            $derivedFrom = 'DirectApiEnabled=' + $switchValue.ToString().ToLowerInvariant()
+        }
+        elseif ($null -ne $switchProp) {
+            # 开关存在但不是布尔：0.3.2 反序列化就失败、整份设置被忽略（实际取流来自 app.yaml）。
+            $derivedCompat = $yamlCompat
+            $derivedFrom = '开关类型非法，跟随 config/app.yaml'
+        }
+        elseif ($knownProviders -contains $providerText) {
+            # 没有开关：0.3.2 的 DirectApiEnabled 缺省 false，ApplyTo 会把 provider 改写成 ytdlp。
+            $derivedCompat = $true
+            $derivedFrom = '缺 DirectApiEnabled（0.3.2 缺省 yt-dlp）'
+        }
+        else {
+            # 连 Provider 都没有 = 0.3.0 之前的文件（0.3.2 校验 Provider 非空会整份忽略）。
+            $derivedCompat = $yamlCompat
+            $derivedFrom = '无旧键，跟随 config/app.yaml'
+        }
+
+        $changed = $false
+        foreach ($name in $removedKeys) {
+            if (Remove-Prop $settings $name) { $changed = $true }
+        }
+        if (-not $changed -and $null -ne $compatProp) { continue }
+
+        if ($null -eq $compatProp) {
+            Set-Prop $settings 'CompatMode' $derivedCompat
+            $changed = $true
+            $compatNote = 'CompatMode=' + $derivedCompat.ToString().ToLowerInvariant() + '（' + $derivedFrom + '）'
+        }
+        else {
+            $existingCompatValue = ConvertTo-BoolOrNull $compatProp.Value
+            if ($null -ne $existingCompatValue) {
+                $compatNote = 'CompatMode=' + ([bool]$existingCompatValue).ToString().ToLowerInvariant() + '（保持原值）'
+            }
+            else {
+                $compatNote = 'CompatMode 保持原值（无法解析为布尔，程序会整份忽略该文件）'
+            }
+        }
+
+        $json = ConvertTo-Json -InputObject $settings -Depth 20
+        try {
+            Write-FileAtomic $file.FullName $json
+        }
+        catch {
+            Write-FailureAndExit ('settings.json 迁移失败：' + $file.FullName + '：' + $_.Exception.Message) 1
+        }
+        Write-Host ('迁移 settings.json：' + $file.FullName + '（' + $compatNote + '）')
+    }
+}
+
+try {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $markerPath) | Out-Null
+    [System.IO.File]::WriteAllText($markerPath, $to, $utf8NoBom)
+}
+catch {
+    Write-FailureAndExit ('写入迁移标记失败（app/data/config-schema.json）：' + $markerPath + '：' + $_.Exception.Message) 1
+}
+Write-Host ('0.4.0 配置迁移完成：' + $to)
+exit 0

@@ -1,0 +1,486 @@
+﻿param(
+    [switch]$DryRun,
+    [switch]$InstallOnly,
+    # 程序内登录页调用：确保 WebView2 Runtime 可用（下载 → Authenticode 校验 → 静默安装，不提权）。
+    [switch]$WebView2Bootstrap,
+    # 只读诊断：打印 WebView2 Runtime 是否已安装，不下载、不安装。
+    [switch]$WebView2Status
+)
+
+$ErrorActionPreference = 'Stop'
+# 本脚本位于 <程序根>scripts，根目录是它的上一级
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$app = Join-Path $root 'GenshinRoutePlayer.App.exe'
+# 唯一例外：.NET 运行时安装缓存仍用系统共享目录，不随程序数据迁移
+$cache = Join-Path $env:LOCALAPPDATA 'GenshinRoutePlayer\runtime-cache'
+$url = 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe'
+$installer = Join-Path $cache 'windowsdesktop-runtime-8-win-x64.exe'
+
+# WebView2（登录页浏览器组件）与 .NET 是两条独立的运行时：
+# - .NET 缺失 → 程序根本起不来，由启动 VBS 在启动前调用本脚本处理（默认流程，参数与退出码不变）；
+# - WebView2 缺失 → 程序可正常启动，只有登录页不可用，由程序内登录页按需调用本脚本的 -WebView2Bootstrap。
+# 两条流程共用同一份「下载 → Authenticode 校验 → 安装」实现（Test-RuntimeInstallerSignature），
+# 不各写一份：校验口径、失败文案与删除坏缓存的行为必须一致。
+$webView2Cache = Join-Path $env:LOCALAPPDATA 'GenshinRoutePlayer\webview2-cache'
+# Microsoft Edge WebView2 Evergreen Bootstrapper（x64）：官方短链，随版本滚动（因此不写死哈希，靠 Authenticode）
+$webView2Url = 'https://go.microsoft.com/fwlink/?linkid=2124703'
+$webView2Installer = Join-Path $webView2Cache 'MicrosoftEdgeWebview2Setup.exe'
+$webView2ManualUrl = 'https://developer.microsoft.com/microsoft-edge/webview2/'
+$webView2ClientId = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+
+# ── .NET 桌面运行时检测（EXT-PROC-13）───────────────────────────────────────────────────────
+# 三条判据并存，任一命中即「已装」（列表顺序即报告优先级）：
+#   1) PATH        dotnet --list-runtimes 输出里的 Microsoft.WindowsDesktop.App 8.x
+#   2) registry    HKLM/HKCU\SOFTWARE[\WOW6432Node]\dotnet\Setup\InstalledVersions\{x64,x86}\
+#                  sharedfx\Microsoft.WindowsDesktop.App 下的值名（.NET 安装器写的，与 PATH 无关）
+#   3) install-dir <dotnet root>\shared\Microsoft.WindowsDesktop.App\8.x 目录
+# 只用 PATH 一条有假阴性（实测：把 dotnet 从 PATH 移走后 dotnet --list-runtimes 直接失败，而运行时
+# 其实装着）→ 误判未装 → 多余下载 55 MB + 提权安装；安装结束后同一个进程的 PATH 也不会刷新，
+# 「装完复检」同样会假阴性，所以后两条不是锦上添花，是这条误判链路的解法。
+# 判定拆成「纯判定 Test-DesktopRuntimeVerdict（只吃字符串，可参数化覆盖）」与
+# 「取证据 Get-DesktopRuntimeProbe（读机器）」；脚本级测试见
+# tests/GenshinRoutePlayer.Infrastructure.Tests/DevScripts/LauncherRuntimeDetectionTests.cs。
+function Test-DesktopRuntimeVerdict {
+    param(
+        [AllowNull()][string[]]$RuntimeListLines = @(),
+        [AllowNull()][string[]]$RegistryValueNames = @(),
+        [AllowNull()][string[]]$InstallDirectoryNames = @()
+    )
+
+    foreach ($line in @($RuntimeListLines)) {
+        # --list-runtimes 行形如「Microsoft.WindowsDesktop.App 8.0.31 [C:\Program Files\dotnet\shared\...]」；
+        # 只认 8.：程序是 net8.0 目标，9/10 的桌面运行时不保证能跑（主版本前滚默认关闭）。
+        if (([string]$line) -match 'Microsoft\.WindowsDesktop\.App\s+(8\.\S+)') {
+            return [pscustomobject]@{ Installed = $true; Criterion = 'path'; Version = $Matches[1] }
+        }
+    }
+
+    foreach ($name in @($RegistryValueNames)) {
+        # 值名就是版本号（如 8.0.31）；默认值为空串，不会命中。
+        if (([string]$name) -match '^8\.\d') {
+            return [pscustomobject]@{ Installed = $true; Criterion = 'registry'; Version = [string]$name }
+        }
+    }
+
+    foreach ($name in @($InstallDirectoryNames)) {
+        # 目录名同样是版本号（8.0.31）；只有三条判据同时假阳性才会误判。
+        if (([string]$name) -match '^8\.\d') {
+            return [pscustomobject]@{ Installed = $true; Criterion = 'install-dir'; Version = [string]$name }
+        }
+    }
+
+    return [pscustomobject]@{ Installed = $false; Criterion = 'none'; Version = '' }
+}
+
+function Get-DesktopRuntimeProbe {
+    # 取三条判据的证据；每条各自 try/catch 降级，任何一条读不到都不能让检测整体抛错。
+    $runtimeListLines = @()
+    try {
+        $runtimeListLines = @(& dotnet --list-runtimes 2>$null)
+    }
+    catch {
+        $runtimeListLines = @()
+    }
+
+    # .NET 安装器是 32 位 MSI，x64 运行时的键实测落在 WOW6432Node 视图（本机：64 位视图不存在，
+    # 只有 WOW6432Node 的 x64 根里有 8.0.31）。两个视图都查；32 位宿主下 WOW6432Node 会被重定向到
+    # 同一处，不会重复也不会漏。
+    $registryValueNames = @()
+    foreach ($template in @(
+            'HKLM:\SOFTWARE\dotnet\Setup\InstalledVersions\{0}\sharedfx\Microsoft.WindowsDesktop.App',
+            'HKLM:\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\{0}\sharedfx\Microsoft.WindowsDesktop.App',
+            'HKCU:\SOFTWARE\dotnet\Setup\InstalledVersions\{0}\sharedfx\Microsoft.WindowsDesktop.App',
+            'HKCU:\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\{0}\sharedfx\Microsoft.WindowsDesktop.App')) {
+        foreach ($architecture in @('x64', 'x86')) {
+            $key = $template -f $architecture
+            try {
+                if (Test-Path -LiteralPath $key) {
+                    $registryValueNames += @((Get-Item -LiteralPath $key -ErrorAction Stop).GetValueNames())
+                }
+            }
+            catch {
+                # 该根 / 架构没装：正常情况，继续看下一个。
+            }
+        }
+    }
+
+    # dotnet 根：环境变量显式指定的优先，其次按机器安装 / 按用户安装的默认位置。
+    $dotnetRoots = @()
+    foreach ($explicitRoot in @($env:DOTNET_ROOT, [Environment]::GetEnvironmentVariable('DOTNET_ROOT(x64)'))) {
+        if (-not [string]::IsNullOrWhiteSpace($explicitRoot)) { $dotnetRoots += $explicitRoot }
+    }
+    foreach ($baseDir in @($env:ProgramFiles, [Environment]::GetEnvironmentVariable('ProgramFiles(x86)'))) {
+        if (-not [string]::IsNullOrWhiteSpace($baseDir)) { $dotnetRoots += (Join-Path $baseDir 'dotnet') }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $dotnetRoots += (Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet')
+    }
+
+    $installDirectoryNames = @()
+    foreach ($dotnetRoot in $dotnetRoots) {
+        try {
+            $sharedRoot = Join-Path $dotnetRoot 'shared\Microsoft.WindowsDesktop.App'
+            if (Test-Path -LiteralPath $sharedRoot -PathType Container) {
+                $installDirectoryNames += @(Get-ChildItem -LiteralPath $sharedRoot -Directory -ErrorAction Stop | ForEach-Object { $_.Name })
+            }
+        }
+        catch {
+            # 目录不可读：正常情况，继续看下一个根。
+        }
+    }
+
+    return (Test-DesktopRuntimeVerdict -RuntimeListLines $runtimeListLines -RegistryValueNames $registryValueNames -InstallDirectoryNames $installDirectoryNames)
+}
+
+# 对外判据入口：任一判据命中即视为已装。gatherer 自己已逐条降级，这里再兜一层——检测绝不能让启动流程抛错。
+function Test-DesktopRuntime {
+    try {
+        $probe = Get-DesktopRuntimeProbe
+        return [bool]$probe.Installed
+    }
+    catch {
+        return $false
+    }
+}
+
+# WebView2 Runtime 是否可用：官方判据是 EdgeUpdate 客户端注册表项里的 pv（版本）。
+# 三种根都查：按机器安装（含 WOW6432Node）与按当前用户安装（默认安装方式，无需管理员权限）。
+function Get-WebView2RuntimeVersion {
+    $keys = @(
+        ('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\' + $webView2ClientId),
+        ('HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\' + $webView2ClientId),
+        ('HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\' + $webView2ClientId)
+    )
+
+    foreach ($key in $keys) {
+        try {
+            $value = (Get-ItemProperty -Path $key -Name 'pv' -ErrorAction Stop).pv
+            if (-not [string]::IsNullOrWhiteSpace([string]$value)) {
+                return [string]$value
+            }
+        }
+        catch {
+            # 该根下没有 WebView2：正常情况，继续查下一个根。
+        }
+    }
+
+    return $null
+}
+
+function Test-WebView2Runtime {
+    return [bool](Get-WebView2RuntimeVersion)
+}
+
+# 程序内调用时的机器可读协议：程序（LoginPage）只解析这一行来决定阶段与结果；
+# 界面文案由 C# 侧的 UiStrings 决定，脚本不再重复维护一份用户文案键。
+# 协议行必须是纯 ASCII：PowerShell 5.1 重定向输出的中文编码随系统区域变化，不可靠。
+function Write-WebView2Event {
+    param(
+        [Parameter(Mandatory = $true)][string]$Stage,
+        [string]$Result = '',
+        [string]$Code = '',
+        [string]$Message = ''
+    )
+
+    $line = '[grp-webview2] stage=' + $Stage
+    if ($Result) { $line += ' result=' + $Result }
+    if ($Code) { $line += ' code=' + $Code }
+    if ($Message) {
+        $safe = (($Message -replace '[\r\n]+', ' ') -replace '[^\x20-\x7E]', '?')
+        $line += ' message=' + $safe
+    }
+
+    # 走 stdout 而非 Write-Host：隐藏窗口 + 重定向时 Write-Host 不保证进入管道。
+    [Console]::Out.WriteLine($line)
+}
+
+# 安装包校验（EXT-GW-10）：下载来的 exe 先验 Authenticode，要求 Status=Valid 且签名者含 Microsoft；
+# 校验通过之前绝不启动安装——安装包要提升权限执行，未验签的字节不能交给 Start-Process。
+# 不写死哈希：aka.ms / go.microsoft.com 短链指向的安装包随版本滚动，硬编码哈希会在微软换版后误杀；
+# 签名校验正好覆盖“内容来自微软”这一点，且不依赖某个固定版本的字节。
+# fail-closed 的实测口径（PROBE-NATIVE §3.5.2）：真实签名 → Valid/Ok；未签名、0 字节、普通文本 → Ok=False；
+# **篡改 1 字节后的真实状态是 NotSigned（不是 HashMismatch）**——所以判据只能是「Status 不等于 Valid 就拒绝」，
+# 不能等 HashMismatch 出现才拦，失败文案也不要写「哈希不符」（那会把 NotSigned 说成内容哈希不匹配）。
+# .NET 运行时与 WebView2 运行时共用本函数（唯一校验实现）。
+function Test-RuntimeInstallerSignature {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    $report = [pscustomobject]@{
+        Ok         = $false
+        StatusText = '未知'
+        SignerName = ''
+        Subject    = ''
+        Detail     = ''
+    }
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        $report.Detail = '安装包不存在：' + $Path
+        return $report
+    }
+
+    try {
+        $signature = Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction Stop
+    }
+    catch {
+        $report.Detail = '读取 Authenticode 签名失败：' + $_.Exception.Message
+        return $report
+    }
+
+    $report.StatusText = [string]$signature.Status
+    if ($signature.SignerCertificate) {
+        $report.Subject = [string]$signature.SignerCertificate.Subject
+        $report.SignerName = $report.Subject
+        if ($report.Subject -match 'CN=([^,]+)') { $report.SignerName = $Matches[1].Trim() }
+    }
+    else {
+        $report.Subject = '（无签名证书）'
+    }
+
+    # fail-closed 的唯一分支：篡改样本在这里是 NotSigned（实测），其它失败状态（如证书过期、非受信任 CA；上游枚举无 NotTimeValid）
+    # 也自动被拒；不依赖某个具体失败状态，所以不会因为状态名变化而放行。
+    if ($report.StatusText -ne 'Valid') {
+        $report.Detail = 'Authenticode 状态为 ' + $report.StatusText + '（要求 Valid）；签名者：' + $report.Subject
+        return $report
+    }
+
+    # 判据看证书 Subject 整体，不是只看 CN：真实的 .NET 8 桌面运行时安装包签名者
+    # 是 CN=.NET, O=Microsoft Corporation——只认 CN 会把微软自己的正版安装包挡在门外。
+    if ((-not $report.Subject) -or ($report.Subject -notlike '*Microsoft*')) {
+        $report.Detail = '签名者不是 Microsoft：' + $report.Subject
+        return $report
+    }
+
+    $report.Ok = $true
+    $report.Detail = 'Authenticode 状态 Valid，签名者 ' + $report.SignerName
+    return $report
+}
+
+# WebView2 自举：缺运行时才下载；下载完成先验签，通过才静默安装；安装后按注册表复检。
+# 退出码（程序据此分类失败，稳定契约）：
+#   0 = 已可用；2 = 下载失败；3 = 验签失败（已删坏文件）；4 = 安装失败；5 = 安装后仍不可用。
+function Invoke-WebView2Bootstrap {
+    $version = Get-WebView2RuntimeVersion
+    if ($version) {
+        Write-WebView2Event -Stage 'check' -Result 'ok' -Message $version
+        Write-Host ('WebView2 Runtime 已安装：' + $version)
+        return 0
+    }
+
+    Write-WebView2Event -Stage 'check' -Result 'missing'
+    Write-Host ''
+    Write-Host '登录页需要 Microsoft Edge WebView2 Runtime。'
+    Write-Host '程序会自动下载并静默安装，不需要管理员权限。'
+    Write-Host ''
+
+    # 1) 下载：先写 .partial，成功后替换；失败不会留下半个可执行文件。
+    try {
+        if (-not (Test-Path -LiteralPath $webView2Cache)) {
+            New-Item -ItemType Directory -Path $webView2Cache -Force | Out-Null
+        }
+
+        if (-not (Test-Path -LiteralPath $webView2Installer -PathType Leaf)) {
+            Write-WebView2Event -Stage 'download' -Result 'start'
+            Write-Host '正在下载 WebView2 运行时安装包...'
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            $partial = $webView2Installer + '.partial'
+            try {
+                Invoke-WebRequest -Uri $webView2Url -OutFile $partial -UseBasicParsing
+                Move-Item -LiteralPath $partial -Destination $webView2Installer -Force
+            }
+            catch {
+                if (Test-Path -LiteralPath $partial) {
+                    Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue
+                }
+                throw
+            }
+        }
+
+        Write-WebView2Event -Stage 'download' -Result 'ok'
+    }
+    catch {
+        Write-WebView2Event -Stage 'failed' -Code 'download' -Message $_.Exception.Message
+        Write-Host ''
+        Write-Host ('下载失败：' + $_.Exception.Message)
+        Write-Host ('请检查网络后重试，或手动下载安装 WebView2 Runtime：' + $webView2ManualUrl)
+        return 2
+    }
+
+    # 2) 验签：不通过就删坏缓存并以 3 退出，绝不启动安装程序。
+    Write-WebView2Event -Stage 'verify' -Result 'start'
+    $verification = Test-RuntimeInstallerSignature -Path $webView2Installer
+    if (-not $verification.Ok) {
+        Write-WebView2Event -Stage 'failed' -Code 'signature' -Message $verification.Detail
+        Write-Host ''
+        Write-Host 'WebView2 安装包校验未通过，已停止安装（没有启动任何安装程序）。'
+        Write-Host ('原因：' + $verification.Detail)
+        try {
+            if (Test-Path -LiteralPath $webView2Installer) {
+                Remove-Item -LiteralPath $webView2Installer -Force
+                Write-Host '已删除未通过校验的缓存文件，下次重试会重新下载。'
+            }
+        }
+        catch {
+            Write-Host '未能删除该文件，请手动删除后再重试。'
+        }
+        Write-Host ('或手动下载安装 WebView2 Runtime：' + $webView2ManualUrl)
+        return 3
+    }
+    Write-WebView2Event -Stage 'verify' -Result 'ok' -Message $verification.SignerName
+
+    # 3) 静默安装：不加 -Verb RunAs（不提权）。Evergreen 引导安装包默认按当前用户安装；
+    # 若机器策略要求管理员，安装会失败，由程序提示手动安装——绝不在这里触发 UAC。
+    try {
+        Write-WebView2Event -Stage 'install' -Result 'start'
+        Write-Host '正在安装 WebView2 运行时（不需要管理员权限）...'
+        $process = Start-Process -FilePath $webView2Installer -ArgumentList '/silent', '/install' -Wait -PassThru -WindowStyle Hidden
+        Write-WebView2Event -Stage 'install' -Result 'exit' -Code ([string]$process.ExitCode)
+        Write-Host ('安装程序退出码：' + $process.ExitCode)
+    }
+    catch {
+        Write-WebView2Event -Stage 'failed' -Code 'install' -Message $_.Exception.Message
+        Write-Host ''
+        Write-Host ('安装失败：' + $_.Exception.Message)
+        Write-Host ('请手动下载安装 WebView2 Runtime：' + $webView2ManualUrl)
+        return 4
+    }
+
+    # 4) 复检：安装程序返回 0 不等于运行时真的可用（策略拦截、安装被取消等都可能返回 0）。
+    $installedVersion = Get-WebView2RuntimeVersion
+    if (-not $installedVersion) {
+        Write-WebView2Event -Stage 'failed' -Code 'still-missing'
+        Write-Host ''
+        Write-Host '安装结束但 WebView2 Runtime 仍不可用。'
+        Write-Host ('请手动下载安装后重试：' + $webView2ManualUrl)
+        return 5
+    }
+
+    Write-WebView2Event -Stage 'done' -Result 'ok' -Message $installedVersion
+    Write-Host ('WebView2 Runtime 安装完成：' + $installedVersion)
+    return 0
+}
+
+if ($WebView2Status) {
+    $webView2Version = Get-WebView2RuntimeVersion
+    if ($webView2Version) {
+        Write-WebView2Event -Stage 'status' -Result 'ok' -Message $webView2Version
+        Write-Host ('WebView2 Runtime 已安装：' + $webView2Version)
+        exit 0
+    }
+
+    Write-WebView2Event -Stage 'status' -Result 'missing'
+    Write-Host '未安装 WebView2 Runtime。'
+    exit 1
+}
+
+if ($WebView2Bootstrap) {
+    exit (Invoke-WebView2Bootstrap)
+}
+
+if ($DryRun) {
+    Write-Host "程序目录 : $root"
+    Write-Host "主程序   : $app (存在: $(Test-Path $app))"
+    $runtimeProbe = Get-DesktopRuntimeProbe
+    Write-Host "已装运行时: $($runtimeProbe.Installed)"
+    if ($runtimeProbe.Criterion -eq 'none') {
+        Write-Host "运行时判据: 未命中任何判据（PATH / 注册表 / 安装目录）"
+    }
+    else {
+        Write-Host "运行时判据: $($runtimeProbe.Criterion) 命中（版本 $($runtimeProbe.Version)）"
+    }
+    Write-Host "缓存目录 : $cache"
+    Write-Host "安装包   : $installer (存在: $(Test-Path $installer))"
+    if (Test-Path -LiteralPath $installer -PathType Leaf) {
+        $cachedReport = Test-RuntimeInstallerSignature -Path $installer
+        $cachedVerdict = '未通过'
+        if ($cachedReport.Ok) { $cachedVerdict = '通过' }
+        Write-Host "安装包校验: $cachedVerdict（$($cachedReport.StatusText)；签名者 $($cachedReport.SignerName)）"
+    }
+    Write-Host "仅安装   : $InstallOnly"
+    $webView2Version = Get-WebView2RuntimeVersion
+    Write-Host "WebView2 : $([bool]$webView2Version)（版本: $webView2Version）"
+    Write-Host "WebView2缓存: $webView2Cache"
+    Write-Host "WebView2安装包: $webView2Installer (存在: $(Test-Path -LiteralPath $webView2Installer -PathType Leaf))"
+    if (Test-Path -LiteralPath $webView2Installer -PathType Leaf) {
+        $webView2Report = Test-RuntimeInstallerSignature -Path $webView2Installer
+        $webView2Verdict = '未通过'
+        if ($webView2Report.Ok) { $webView2Verdict = '通过' }
+        Write-Host "WebView2安装包校验: $webView2Verdict（$($webView2Report.StatusText)；签名者 $($webView2Report.SignerName)）"
+    }
+    exit 0
+}
+
+if (Test-DesktopRuntime) {
+    if (-not $InstallOnly) {
+        Start-Process -FilePath $app -WorkingDirectory $root
+    }
+    exit 0
+}
+
+Write-Host ''
+Write-Host '首次运行需要 .NET 8 桌面运行时（约 55 MB）。'
+Write-Host '程序会自动下载到系统共享目录（不是本程序文件夹），安装时如弹出权限提示请点“是”。'
+Write-Host ''
+
+try {
+    if (-not (Test-Path $cache)) {
+        New-Item -ItemType Directory -Path $cache -Force | Out-Null
+    }
+
+    if (-not (Test-Path $installer)) {
+        Write-Host '正在下载运行时...'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+    }
+}
+catch {
+    Write-Host ''
+    Write-Host ('下载失败：' + $_.Exception.Message)
+    Write-Host "离线机器或下载被拦截时，请手动安装 .NET 8 桌面运行时后重试：$url"
+    exit 1
+}
+
+# 下载完成（或复用缓存）之后、启动安装之前：必须验签通过。
+# 失败的缓存文件会被删掉，避免下次启动继续用同一个坏文件而陷入死循环。
+$verification = Test-RuntimeInstallerSignature -Path $installer
+if (-not $verification.Ok) {
+    Write-Host ''
+    Write-Host '运行时安装包校验未通过，已停止安装（没有启动任何安装程序）。'
+    Write-Host ('原因：' + $verification.Detail)
+    Write-Host ('文件：' + $installer)
+    try {
+        if (Test-Path -LiteralPath $installer) {
+            Remove-Item -LiteralPath $installer -Force
+            Write-Host '已删除未通过校验的缓存文件，下次启动会重新下载。'
+        }
+    }
+    catch {
+        Write-Host '未能删除该文件，请手动删除后再重试。'
+    }
+    Write-Host "或手动安装 .NET 8 桌面运行时（微软官方地址）：$url"
+    exit 1
+}
+Write-Host ('安装包校验通过：' + $verification.Detail)
+
+try {
+    Write-Host '正在安装运行时...'
+    Start-Process -FilePath $installer -ArgumentList '/install', '/quiet', '/norestart' -Verb RunAs -Wait
+}
+catch {
+    Write-Host ''
+    Write-Host ('安装失败：' + $_.Exception.Message)
+    Write-Host "请手动安装 .NET 8 桌面运行时后重试：$url"
+    exit 1
+}
+
+if (-not (Test-DesktopRuntime)) {
+    Write-Host ''
+    Write-Host '安装未完成：请手动安装 .NET 8 桌面运行时后重试。'
+    Write-Host "下载地址：$url"
+    exit 1
+}
+
+if (-not $InstallOnly) {
+    Start-Process -FilePath $app -WorkingDirectory $root
+}
+
+exit 0
