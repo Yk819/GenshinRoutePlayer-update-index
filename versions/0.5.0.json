@@ -1,0 +1,226 @@
+{
+  "version": "0.5.0",
+  "channel": "stable",
+  "files": {
+    "GenshinRoutePlayer.App.exe": {
+      "sha256": "1D3AFC6BA3D835C492CD33E26A12F9CAF250564910EE9F516452296C0FF8AEFD",
+      "size": 225484
+    },
+    "\u4F7F\u7528\u8BF4\u660E.html": {
+      "sha256": "819A2E5CB447EC9DA8F2986B145F02FEE671216B3A81B6353E41E603534315F5",
+      "size": 63742
+    },
+    "\u542F\u52A8 GenshinRoutePlayer.vbs": {
+      "sha256": "327FC9C2B568C303662CBB06A41FA869D184BBFC05A6509A95278A4F20117D34",
+      "size": 9314
+    },
+    "app/GenshinRoutePlayer.App.deps.json": {
+      "sha256": "302DE3B812A6E673DBBD9B76DC8FAC22DACD9F95018E6C4E730AC449C7720601",
+      "size": 20430
+    },
+    "app/GenshinRoutePlayer.App.dll": {
+      "sha256": "EAD7900E49EDBB5721810FAB31BB13288C05A52199C1428586BE1CB737208D62",
+      "size": 1047552
+    },
+    "app/GenshinRoutePlayer.App.exe": {
+      "sha256": "3DECC4F9011DCC661B1E2DC80278845D403FC5DEAD0307D0BB8B4FFB47D0D361",
+      "size": 172032
+    },
+    "app/GenshinRoutePlayer.App.Playback.dll": {
+      "sha256": "1FD3A4FDD07AC00532599B31A4B41C1C3C3B97B691FDD06F4134CE93D095E0F6",
+      "size": 737792
+    },
+    "app/GenshinRoutePlayer.App.runtimeconfig.json": {
+      "sha256": "C71152BF25E40D647B2440C5B39BE157A3D356106BE9D5B678AB97BB87B4E782",
+      "size": 458
+    },
+    "app/GenshinRoutePlayer.App.Update.dll": {
+      "sha256": "5B4369FB55AE953D349F149ED9EAC7FA6930C626BF775B1BBD170B46D653B485",
+      "size": 78848
+    },
+    "app/GenshinRoutePlayer.Core.dll": {
+      "sha256": "7DABFDB55673B8350221D6B46049C3F184593EE13831810EB4C642269462EC07",
+      "size": 135168
+    },
+    "app/GenshinRoutePlayer.Danmaku.HighPerf.dll": {
+      "sha256": "049440463C8A5ECC14AB229475C35641A4196A5768CCF94EF10E60007C5ED34A",
+      "size": 48128
+    },
+    "app/GenshinRoutePlayer.Infrastructure.dll": {
+      "sha256": "C2B409323E6B480FA436CDCD5320EAC8E9D580ABAB78B4CE8856A85F16C35BA2",
+      "size": 517632
+    },
+    "app/GenshinRoutePlayer.Updater.Core.dll": {
+      "sha256": "A7039644B6C13168644CD58F5D2C82056C0C9AEA08D41DA95A050D3060D28AB5",
+      "size": 234496
+    },
+    "deps/Microsoft.Extensions.DependencyInjection.Abstractions.dll": {
+      "sha256": "67FA4325000DB017DC0C35829B416F024F042D24EFB868BCF17A895EE6500A93",
+      "size": 63768
+    },
+    "deps/Microsoft.Extensions.DependencyInjection.dll": {
+      "sha256": "158761CE778E799949F3A3060C461B1055BB35F1F5A65EFF0E42397849F09ECD",
+      "size": 92952
+    },
+    "deps/Microsoft.Extensions.Logging.Abstractions.dll": {
+      "sha256": "45C22524218541717E4A0ADE36847C1CDA4921F5945B4975A1C78DDFE023D0B1",
+      "size": 65320
+    },
+    "deps/Microsoft.Extensions.Logging.dll": {
+      "sha256": "B2CFBA2E05EE89A91E9BC9CF112468A5F4FA05D1A77EA81C131EA656F3D133C2",
+      "size": 50976
+    },
+    "deps/Microsoft.Extensions.Options.dll": {
+      "sha256": "5E01894CBC0661BACB8CA8F485A40D5EE4E02F28FEF58007668A0276431B4693",
+      "size": 64776
+    },
+    "deps/Microsoft.Extensions.Primitives.dll": {
+      "sha256": "446FF16E903E7479558816E213A3ADEE9A1C1ADAD65A56D853801B10933E29D7",
+      "size": 43680
+    },
+    "deps/Microsoft.Web.WebView2.Core.dll": {
+      "sha256": "88A3B62F45225A811CDB85DF6DFD95C2BFF9A0E43E3B04F813B125EACA56CC9F",
+      "size": 603712
+    },
+    "deps/Microsoft.Web.WebView2.WinForms.dll": {
+      "sha256": "B3A0E4513A9920BEAD16B5488586211F858CA9091298446E45E4DC8998891208",
+      "size": 38992
+    },
+    "deps/Microsoft.Web.WebView2.Wpf.dll": {
+      "sha256": "9367FE5DD7A8A1362544DD22CBF665215AED30ABAE6DA780D5567B01E2D941A3",
+      "size": 83536
+    },
+    "deps/Serilog.dll": {
+      "sha256": "6B67FB3F104513036A7446CE4DA3B49449EC9CEA00437C38333910E47BFA41CB",
+      "size": 140800
+    },
+    "deps/Serilog.Extensions.Logging.dll": {
+      "sha256": "A0B6C860FA5BDB3F0EBE5C7AF709FC686A9AA575B616B706BD65A5D0C1FD4226",
+      "size": 29696
+    },
+    "deps/Serilog.Sinks.Console.dll": {
+      "sha256": "30B79981EF4EBD976A74F74A608C89700D043EFE441763678E0BA987FB421A7F",
+      "size": 38912
+    },
+    "deps/Serilog.Sinks.File.dll": {
+      "sha256": "192A97F6A2E408C36D9EC8A0EEE6BBA33A516DDEDF3662C031D88E744629F991",
+      "size": 31232
+    },
+    "deps/SharpGen.Runtime.COM.dll": {
+      "sha256": "28DEB56E87EE908DCE10094B666C5B603E3F01EF5B1C92603B0E7ED49B9B60AE",
+      "size": 168960
+    },
+    "deps/SharpGen.Runtime.dll": {
+      "sha256": "409AA1B082136C5FBA1FCF363EF91739551691979F237C9BC0E93CF6778427B7",
+      "size": 81408
+    },
+    "deps/System.IO.Pipelines.dll": {
+      "sha256": "1A397EBF43B555E03189AAE23879F4D4DE132BC1D0F7C46F7E2884204148B343",
+      "size": 77608
+    },
+    "deps/System.Text.Encodings.Web.dll": {
+      "sha256": "6BE651FCD81A92AB4B0E1157E46FF13F69B66E581DEF1495F767147E51A1AFA9",
+      "size": 70952
+    },
+    "deps/System.Text.Json.dll": {
+      "sha256": "793D646A2440E427F7897740B3AB9F1F692B31B419B3254E7ACE17275BAA8613",
+      "size": 643376
+    },
+    "deps/Vortice.Direct3D11.dll": {
+      "sha256": "BB5DB514F1C4D32B23564EF48231189F17C98854B078EC4C9FFE78DA05445AB4",
+      "size": 352768
+    },
+    "deps/Vortice.Direct3D9.dll": {
+      "sha256": "CC84A04192477691A801B07496DDE063A637E2120691EC59D55720E781664A6B",
+      "size": 138240
+    },
+    "deps/Vortice.DirectX.dll": {
+      "sha256": "F2592742CB433466EA685A669E55720B0D604A4EF1FB6E13625242A102E64EC6",
+      "size": 364544
+    },
+    "deps/Vortice.DXGI.dll": {
+      "sha256": "DBE7E6B76641843DD5B7B2C250335199538C2EB6DF530F96B654E871824949C0",
+      "size": 91648
+    },
+    "deps/Vortice.Mathematics.dll": {
+      "sha256": "525A67F1F998B557D35554406CE5744A26C8D1ABD5321B383A07FAD8E86AB8DC",
+      "size": 123904
+    },
+    "deps/WebView2Loader.dll": {
+      "sha256": "462B36FD1BE6CA9F7563466A89E57C41EF4A4DEF3E0A84FA885D203AEA4A3AAF",
+      "size": 165968
+    },
+    "deps/YamlDotNet.dll": {
+      "sha256": "A08B5C6E543B58A807CA3B498E7C86792AA21626379CEB0588C532E185CD07D1",
+      "size": 272384
+    },
+    "lib/libmpv-2.dll": {
+      "sha256": "87BC464B7F1917975C721EB6534A7B3C0EBF8B6AA64B82027273004BEE226FA7",
+      "size": 47133710
+    },
+    "scripts/install.ps1": {
+      "sha256": "FCEB2F3DF3012FE53CF209C86C19F40027BC43FF40604D13CEAC55A66FC5E401",
+      "size": 4396
+    },
+    "scripts/launcher.ps1": {
+      "sha256": "EC1FB23E922BA8502A17B78A43F16B412E61B93C255BDF5FA45E17C80682324D",
+      "size": 23196
+    },
+    "updater/GenshinRoutePlayer.Updater.Core.dll": {
+      "sha256": "A7039644B6C13168644CD58F5D2C82056C0C9AEA08D41DA95A050D3060D28AB5",
+      "size": 234496
+    },
+    "updater/GenshinRoutePlayer.Updater.deps.json": {
+      "sha256": "B991E5FB5CB2BA1BEF96E48C7D4274CDC650496A3FFBE1836DA1AA5EB1CCCE78",
+      "size": 931
+    },
+    "updater/GenshinRoutePlayer.Updater.dll": {
+      "sha256": "0DDE299940250EE25B07C1EF83F3E00C8777BFF10668C5F2B5120DAEE62406A2",
+      "size": 31232
+    },
+    "updater/GenshinRoutePlayer.Updater.exe": {
+      "sha256": "908B2BD4EA340CDC9FBC36CF586E4E60EB646765518EFA8E2DC7563ECB656406",
+      "size": 151552
+    },
+    "updater/GenshinRoutePlayer.Updater.runtimeconfig.json": {
+      "sha256": "95505548C838F72A6A829FD5332DBC674C715CE26A216E9EB32BEC8B5821EAE2",
+      "size": 447
+    },
+    "updater/public.pem": {
+      "sha256": "56F947AEFD3E63D03D23E112E71B6ABB287636F9F8410FE806491AF91D016175",
+      "size": 180
+    },
+    "updater/updater.json": {
+      "sha256": "F58D8469A9B7217888A90D3B5F5F2B530C66545105CD00C236BB6BAA01EF355F",
+      "size": 2153
+    },
+    "updater2/GenshinRoutePlayer.Updater.Core.dll": {
+      "sha256": "A7039644B6C13168644CD58F5D2C82056C0C9AEA08D41DA95A050D3060D28AB5",
+      "size": 234496
+    },
+    "updater2/GenshinRoutePlayer.Updater2.deps.json": {
+      "sha256": "9B03B73ED65F8016DC6AA814ECC25CE1AA10C47E984EAB74C47E6DA163E10723",
+      "size": 934
+    },
+    "updater2/GenshinRoutePlayer.Updater2.dll": {
+      "sha256": "8984FD4DEA18F541CBE423415640CB987272AA08AA3D5455C799D633B73672C7",
+      "size": 15360
+    },
+    "updater2/GenshinRoutePlayer.Updater2.exe": {
+      "sha256": "6066478538FF7C65EF4080872A9061DF843D99DEB5C572BDC7D93C1F59F61687",
+      "size": 151552
+    },
+    "updater2/GenshinRoutePlayer.Updater2.runtimeconfig.json": {
+      "sha256": "28329CF08F6505E73806B17558B187C02F0C1C516FE47EBFB7A013D082AAA306",
+      "size": 340
+    },
+    "updater2/updater2.json": {
+      "sha256": "ED27F54B0C32B7F51A2BFFA65E5536BBDD2EEB87F69D1770D1788D679B658A07",
+      "size": 30
+    },
+    "app/runtimes/win-x64/native/WebView2Loader.dll": {
+      "sha256": "462B36FD1BE6CA9F7563466A89E57C41EF4A4DEF3E0A84FA885D203AEA4A3AAF",
+      "size": 165968
+    }
+  }
+}

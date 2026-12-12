@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
-  "manifestVersion": 19,
-  "generatedAt": "2026-12-05T07:33:34Z",
+  "manifestVersion": 20,
+  "generatedAt": "2026-12-12T10:59:15Z",
   "latest": {
-    "stable": "0.4.1"
+    "stable": "0.5.0"
   },
   "minUpdaterVersion": "0.1.0",
   "minUpdater2Version": "0.2.0",
@@ -71,6 +71,13 @@
       "brief": "\u672C\u7248\u662F 0.4.0 \u7684\u8865\u4E01\u7248\uFF0C\u4E0D\u65B0\u589E\u529F\u80FD\uFF0C\u96C6\u4E2D\u4FEE\u590D\u4ECE\u72EC\u5360\u5168\u5C4F\u6E38\u620F\u5207\u56DE\u540E\u64AD\u653E\u7A97\u53E3\u4E22\u5931\u7F6E\u9876\u3001\u5207\u6362\u517C\u5BB9\u6A21\u5F0F\u540E\u4E2A\u522B\u89C6\u9891\u88AB\u8BEF\u5224\u4E3A\u6CA1\u6709\u97F3\u8F68\u5E76\u91CD\u65B0\u52A0\u8F7D\u7684\u95EE\u9898\u3002",
       "briefVersion": 3,
       "notes": "# GenshinRoutePlayer 0.4.1 \u66F4\u65B0\u8BF4\u660E\n\n## \u672C\u7248\u6982\u8981\n\n\u672C\u7248\u662F 0.4.0 \u7684\u8865\u4E01\u7248\uFF0C\u4E0D\u65B0\u589E\u529F\u80FD\uFF0C\u96C6\u4E2D\u4FEE\u590D\u4ECE\u72EC\u5360\u5168\u5C4F\u6E38\u620F\u5207\u56DE\u540E\u64AD\u653E\u7A97\u53E3\u4E22\u5931\u7F6E\u9876\u3001\u5207\u6362\u517C\u5BB9\u6A21\u5F0F\u540E\u4E2A\u522B\u89C6\u9891\u88AB\u8BEF\u5224\u4E3A\u6CA1\u6709\u97F3\u8F68\u5E76\u91CD\u65B0\u52A0\u8F7D\u7684\u95EE\u9898\u3002\n\n## \u4FEE\u590D\n\n### \u529F\u80FD\n\n- \u4FEE\u590D\u4ECE\u72EC\u5360\u5168\u5C4F\u6E38\u620F\u5207\u56DE\u540E\u64AD\u653E\u7A97\u53E3\u4E22\u5931\u7F6E\u9876\u3001\u9700\u8981\u591A\u6309\u4E00\u6B21\u7F6E\u9876\u952E\u624D\u6062\u590D\u7684\u95EE\u9898\uFF0C\u73B0\u5728\u5207\u56DE\u6E38\u620F\u540E\u7A97\u53E3\u4F1A\u4FDD\u6301\u7F6E\u9876\uFF0C\u65E0\u9700\u518D\u6309\u7F6E\u9876\u952E\u3002\n- \u4FEE\u590D\u5207\u6362\u517C\u5BB9\u6A21\u5F0F\u540E\u4E2A\u522B\u89C6\u9891\u88AB\u8BEF\u5224\u4E3A\u6CA1\u6709\u97F3\u8F68\u5E76\u91CD\u65B0\u52A0\u8F7D\u7684\u95EE\u9898\uFF0C\u73B0\u5728\u6B63\u5E38\u51FA\u58F0\u7684\u89C6\u9891\u4E0D\u518D\u88AB\u5224\u6210\u65E0\u97F3\u8F68\u3002\n"
+    },
+    {
+      "version": "0.5.0",
+      "channel": "stable",
+      "publishedAt": "2026-12-12T10:59:14Z",
+      "brief": "\u672C\u7248\u65B0\u589E\u76F4\u64AD\u64AD\u653E\u548C\u76F4\u64AD\u5F39\u5E55\uFF0C\u4EE5\u53CA\u6DF1\u8272 / \u6D45\u8272 / \u8DDF\u968F\u7CFB\u7EDF\u4E09\u6863\u4E3B\u9898\uFF1B\u4E3B\u9875\u9762\u6539\u4E3A\u5DE6\u4FA7\u6811\u5F62\u5BFC\u822A\uFF0C\u6258\u76D8\u53EF\u76F4\u63A5\u3010\u7ED3\u675F\u64AD\u653E\u3011\uFF0C\u66F4\u65B0\u8BF4\u660E\u6539\u5230\u64AD\u653E\u9875\u6A2A\u5E45\uFF0C\u53D6\u6D41\u7EDF\u4E00\u4E3A\u76F4\u8FDE B \u7AD9\u63A5\u53E3\uFF1B\u4FEE\u590D\u5173\u95ED\u5B57\u5E55\u540E\u4ECD\u53EF\u80FD\u52A0\u8F7D\u5B57\u5E55\u5E76\u63D0\u793A\u767B\u5F55\u3001\u64AD\u653E\u4E2D\u5076\u5C14\u5931\u58F0\u4E14\u4E00\u76F4\u4E0D\u6062\u590D\u3001\u5206 P \u4E0B\u62C9\u5C42\u5BBD\u5EA6\u4E0D\u4E00\u81F4\u3001\u7ED3\u675F\u64AD\u653E\u540E\u4ECD\u53EF\u80FD\u51FA\u58F0\u7B49\u95EE\u9898\u3002",
+      "briefVersion": 3
     }
   ],
   "edges": [
@@ -1310,6 +1317,218 @@
         ],
         "archives": [],
         "dependencies": []
+      }
+    },
+    {
+      "kind": "adjacent",
+      "from": "0.4.1",
+      "to": "0.5.0",
+      "fromChannel": "stable",
+      "toChannel": "stable",
+      "channel": "stable",
+      "minUpdaterVersion": "0.1.0",
+      "priority": 0,
+      "delta": {
+        "from": "0.4.1",
+        "to": "0.5.0",
+        "moved": [],
+        "removed": [
+          "config/app.yaml",
+          "config/dependencies.json",
+          "tools/yt-dlp.exe"
+        ],
+        "added": [],
+        "replaced": [
+          {
+            "path": "GenshinRoutePlayer.App.exe",
+            "object": "objects/1D/1D3AFC6BA3D835C492CD33E26A12F9CAF250564910EE9F516452296C0FF8AEFD",
+            "sha256": "1D3AFC6BA3D835C492CD33E26A12F9CAF250564910EE9F516452296C0FF8AEFD",
+            "size": 225484,
+            "module": "app"
+          },
+          {
+            "path": "\u4F7F\u7528\u8BF4\u660E.html",
+            "object": "objects/81/819A2E5CB447EC9DA8F2986B145F02FEE671216B3A81B6353E41E603534315F5",
+            "sha256": "819A2E5CB447EC9DA8F2986B145F02FEE671216B3A81B6353E41E603534315F5",
+            "size": 63742,
+            "module": "app"
+          },
+          {
+            "path": "app/GenshinRoutePlayer.App.deps.json",
+            "object": "objects/30/302DE3B812A6E673DBBD9B76DC8FAC22DACD9F95018E6C4E730AC449C7720601",
+            "sha256": "302DE3B812A6E673DBBD9B76DC8FAC22DACD9F95018E6C4E730AC449C7720601",
+            "size": 20430,
+            "module": "app"
+          },
+          {
+            "path": "app/GenshinRoutePlayer.App.dll",
+            "object": "objects/EA/EAD7900E49EDBB5721810FAB31BB13288C05A52199C1428586BE1CB737208D62",
+            "sha256": "EAD7900E49EDBB5721810FAB31BB13288C05A52199C1428586BE1CB737208D62",
+            "size": 1047552,
+            "module": "app"
+          },
+          {
+            "path": "app/GenshinRoutePlayer.App.exe",
+            "object": "objects/3D/3DECC4F9011DCC661B1E2DC80278845D403FC5DEAD0307D0BB8B4FFB47D0D361",
+            "sha256": "3DECC4F9011DCC661B1E2DC80278845D403FC5DEAD0307D0BB8B4FFB47D0D361",
+            "size": 172032,
+            "module": "app"
+          },
+          {
+            "path": "app/GenshinRoutePlayer.App.Playback.dll",
+            "object": "objects/1F/1FD3A4FDD07AC00532599B31A4B41C1C3C3B97B691FDD06F4134CE93D095E0F6",
+            "sha256": "1FD3A4FDD07AC00532599B31A4B41C1C3C3B97B691FDD06F4134CE93D095E0F6",
+            "size": 737792,
+            "module": "app"
+          },
+          {
+            "path": "app/GenshinRoutePlayer.App.Update.dll",
+            "object": "objects/5B/5B4369FB55AE953D349F149ED9EAC7FA6930C626BF775B1BBD170B46D653B485",
+            "sha256": "5B4369FB55AE953D349F149ED9EAC7FA6930C626BF775B1BBD170B46D653B485",
+            "size": 78848,
+            "module": "app"
+          },
+          {
+            "path": "app/GenshinRoutePlayer.Core.dll",
+            "object": "objects/7D/7DABFDB55673B8350221D6B46049C3F184593EE13831810EB4C642269462EC07",
+            "sha256": "7DABFDB55673B8350221D6B46049C3F184593EE13831810EB4C642269462EC07",
+            "size": 135168,
+            "module": "app"
+          },
+          {
+            "path": "app/GenshinRoutePlayer.Danmaku.HighPerf.dll",
+            "object": "objects/04/049440463C8A5ECC14AB229475C35641A4196A5768CCF94EF10E60007C5ED34A",
+            "sha256": "049440463C8A5ECC14AB229475C35641A4196A5768CCF94EF10E60007C5ED34A",
+            "size": 48128,
+            "module": "app"
+          },
+          {
+            "path": "app/GenshinRoutePlayer.Infrastructure.dll",
+            "object": "objects/C2/C2B409323E6B480FA436CDCD5320EAC8E9D580ABAB78B4CE8856A85F16C35BA2",
+            "sha256": "C2B409323E6B480FA436CDCD5320EAC8E9D580ABAB78B4CE8856A85F16C35BA2",
+            "size": 517632,
+            "module": "app"
+          },
+          {
+            "path": "app/GenshinRoutePlayer.Updater.Core.dll",
+            "object": "objects/A7/A7039644B6C13168644CD58F5D2C82056C0C9AEA08D41DA95A050D3060D28AB5",
+            "sha256": "A7039644B6C13168644CD58F5D2C82056C0C9AEA08D41DA95A050D3060D28AB5",
+            "size": 234496,
+            "module": "app"
+          },
+          {
+            "path": "scripts/install.ps1",
+            "object": "objects/FC/FCEB2F3DF3012FE53CF209C86C19F40027BC43FF40604D13CEAC55A66FC5E401",
+            "sha256": "FCEB2F3DF3012FE53CF209C86C19F40027BC43FF40604D13CEAC55A66FC5E401",
+            "size": 4396,
+            "module": "app"
+          },
+          {
+            "path": "scripts/launcher.ps1",
+            "object": "objects/EC/EC1FB23E922BA8502A17B78A43F16B412E61B93C255BDF5FA45E17C80682324D",
+            "sha256": "EC1FB23E922BA8502A17B78A43F16B412E61B93C255BDF5FA45E17C80682324D",
+            "size": 23196,
+            "module": "app"
+          },
+          {
+            "path": "updater/GenshinRoutePlayer.Updater.Core.dll",
+            "object": "objects/A7/A7039644B6C13168644CD58F5D2C82056C0C9AEA08D41DA95A050D3060D28AB5",
+            "sha256": "A7039644B6C13168644CD58F5D2C82056C0C9AEA08D41DA95A050D3060D28AB5",
+            "size": 234496,
+            "module": "updater"
+          },
+          {
+            "path": "updater/GenshinRoutePlayer.Updater.deps.json",
+            "object": "objects/B9/B991E5FB5CB2BA1BEF96E48C7D4274CDC650496A3FFBE1836DA1AA5EB1CCCE78",
+            "sha256": "B991E5FB5CB2BA1BEF96E48C7D4274CDC650496A3FFBE1836DA1AA5EB1CCCE78",
+            "size": 931,
+            "module": "updater"
+          },
+          {
+            "path": "updater/GenshinRoutePlayer.Updater.dll",
+            "object": "objects/0D/0DDE299940250EE25B07C1EF83F3E00C8777BFF10668C5F2B5120DAEE62406A2",
+            "sha256": "0DDE299940250EE25B07C1EF83F3E00C8777BFF10668C5F2B5120DAEE62406A2",
+            "size": 31232,
+            "module": "updater"
+          },
+          {
+            "path": "updater/GenshinRoutePlayer.Updater.exe",
+            "object": "objects/90/908B2BD4EA340CDC9FBC36CF586E4E60EB646765518EFA8E2DC7563ECB656406",
+            "sha256": "908B2BD4EA340CDC9FBC36CF586E4E60EB646765518EFA8E2DC7563ECB656406",
+            "size": 151552,
+            "module": "updater"
+          },
+          {
+            "path": "updater/public.pem",
+            "object": "objects/56/56F947AEFD3E63D03D23E112E71B6ABB287636F9F8410FE806491AF91D016175",
+            "sha256": "56F947AEFD3E63D03D23E112E71B6ABB287636F9F8410FE806491AF91D016175",
+            "size": 180,
+            "module": "updater"
+          },
+          {
+            "path": "updater/updater.json",
+            "object": "objects/F5/F58D8469A9B7217888A90D3B5F5F2B530C66545105CD00C236BB6BAA01EF355F",
+            "sha256": "F58D8469A9B7217888A90D3B5F5F2B530C66545105CD00C236BB6BAA01EF355F",
+            "size": 2153,
+            "module": "updater"
+          },
+          {
+            "path": "updater2/GenshinRoutePlayer.Updater.Core.dll",
+            "object": "objects/A7/A7039644B6C13168644CD58F5D2C82056C0C9AEA08D41DA95A050D3060D28AB5",
+            "sha256": "A7039644B6C13168644CD58F5D2C82056C0C9AEA08D41DA95A050D3060D28AB5",
+            "size": 234496,
+            "module": "updater2"
+          },
+          {
+            "path": "updater2/GenshinRoutePlayer.Updater2.deps.json",
+            "object": "objects/9B/9B03B73ED65F8016DC6AA814ECC25CE1AA10C47E984EAB74C47E6DA163E10723",
+            "sha256": "9B03B73ED65F8016DC6AA814ECC25CE1AA10C47E984EAB74C47E6DA163E10723",
+            "size": 934,
+            "module": "updater2"
+          },
+          {
+            "path": "updater2/GenshinRoutePlayer.Updater2.dll",
+            "object": "objects/89/8984FD4DEA18F541CBE423415640CB987272AA08AA3D5455C799D633B73672C7",
+            "sha256": "8984FD4DEA18F541CBE423415640CB987272AA08AA3D5455C799D633B73672C7",
+            "size": 15360,
+            "module": "updater2"
+          },
+          {
+            "path": "updater2/GenshinRoutePlayer.Updater2.exe",
+            "object": "objects/60/6066478538FF7C65EF4080872A9061DF843D99DEB5C572BDC7D93C1F59F61687",
+            "sha256": "6066478538FF7C65EF4080872A9061DF843D99DEB5C572BDC7D93C1F59F61687",
+            "size": 151552,
+            "module": "updater2"
+          }
+        ],
+        "archives": [
+          {
+            "name": "libmpv-2",
+            "object": "objects/63/63A0BCDDEE437528FB99DA8712DB6DFDF36F224745221892F896BC511CF623DA",
+            "sha256": "63A0BCDDEE437528FB99DA8712DB6DFDF36F224745221892F896BC511CF623DA",
+            "size": 18491907,
+            "extractTo": "lib",
+            "stripRoot": false,
+            "maxEntries": 10000,
+            "maxSingleEntryBytes": 268435456,
+            "maxTotalBytes": 1073741824,
+            "module": "app"
+          }
+        ],
+        "dependencies": [],
+        "configUpgrade": {
+          "phase": "post",
+          "path": "scripts/config/0.5.0.ps1",
+          "object": "objects/70/704E70B0FA6DB7135DE7E30AC766A111FF3AF3CEAF8635390A2A4435EE32BFD4",
+          "sha256": "704E70B0FA6DB7135DE7E30AC766A111FF3AF3CEAF8635390A2A4435EE32BFD4",
+          "size": 16243,
+          "timeoutSeconds": 120,
+          "dependsOnPaths": [
+            "config/cookie.json",
+            "app/data/cookie.json"
+          ],
+          "pathMigrations": []
+        }
       }
     }
   ]
