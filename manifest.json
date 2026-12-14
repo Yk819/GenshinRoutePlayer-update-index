@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "manifestVersion": 22,
-  "generatedAt": "2026-12-14T10:51:04Z",
+  "manifestVersion": 23,
+  "generatedAt": "2026-12-14T10:55:06Z",
   "latest": {
     "stable": "0.5.1"
   },
@@ -1527,9 +1527,9 @@
         "configUpgrade": {
           "phase": "post",
           "path": "scripts/config/0.5.0.ps1",
-          "object": "objects/3E/3EC4C47121B5FAC38CC0A2A6E7A5F2E03782E89C93DC25A4A1B60228B9900825",
-          "sha256": "3EC4C47121B5FAC38CC0A2A6E7A5F2E03782E89C93DC25A4A1B60228B9900825",
-          "size": 17502,
+          "object": "objects/FD/FD4AA0447155FEB26C71E81B4857762728F333E1C53896C80414CC4BC6C538E2",
+          "sha256": "FD4AA0447155FEB26C71E81B4857762728F333E1C53896C80414CC4BC6C538E2",
+          "size": 17169,
           "timeoutSeconds": 120,
           "dependsOnPaths": [
             "config/cookie.json",
@@ -1723,9 +1723,9 @@
           "phase": "post",
           "path": "scripts/config/0.5.1-cleanup-empty-dirs.ps1",
           "timeoutSeconds": 60,
-          "object": "objects/60/60BDF2E235DD09A94528C230C28764D9AF944C54DA02B7AE17CEA3571EB46F80",
-          "sha256": "60BDF2E235DD09A94528C230C28764D9AF944C54DA02B7AE17CEA3571EB46F80",
-          "size": 1981
+          "object": "objects/4D/4D2B534E8F7AF1BA75D4E8C39E445525B1A1B81AFA2CEF06C4FA5416BE0353FB",
+          "sha256": "4D2B534E8F7AF1BA75D4E8C39E445525B1A1B81AFA2CEF06C4FA5416BE0353FB",
+          "size": 1935
         }
       }
     },
@@ -1895,9 +1895,9 @@
         "configUpgrade": {
           "phase": "post",
           "path": "scripts/config/0.5.0.ps1",
-          "object": "objects/3E/3EC4C47121B5FAC38CC0A2A6E7A5F2E03782E89C93DC25A4A1B60228B9900825",
-          "sha256": "3EC4C47121B5FAC38CC0A2A6E7A5F2E03782E89C93DC25A4A1B60228B9900825",
-          "size": 17502,
+          "object": "objects/FD/FD4AA0447155FEB26C71E81B4857762728F333E1C53896C80414CC4BC6C538E2",
+          "sha256": "FD4AA0447155FEB26C71E81B4857762728F333E1C53896C80414CC4BC6C538E2",
+          "size": 17169,
           "timeoutSeconds": 120,
           "dependsOnPaths": [],
           "pathMigrations": []
