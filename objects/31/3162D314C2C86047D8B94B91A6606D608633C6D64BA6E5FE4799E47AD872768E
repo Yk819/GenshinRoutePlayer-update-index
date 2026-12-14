@@ -1,0 +1,42 @@
+{
+  "installRoot": "..",
+  "stateDirectory": "../app/data/update",
+  "currentVersion": "0.5.1",
+  "updaterVersion": "0.1.0",
+  // 模板占位：策略字符串的唯一来源是 UpdatePreferences.cs 的 UpdatePolicyStrings（TASK-204 / 审计 C-08）；
+  // 本行只服务 CLI 独立调用，守卫测试 VersionSourceTests 锁住它与常量相等。
+  "policy": "auto_stable",
+  "prereleaseFeatureEnabled": false,
+  "publicKeyPath": "public.pem",
+  "signing": {"type":"cos-v5","secretId":"AKIDRhgPr3zf5E7k8G7j48vSiiRt51g7IEuI","secretKey":"92e07xYuzoNhlY5MM5XjeJirjMjqhHbC","expiresSeconds":300},
+  // 占位：sources[] 的唯一来源是 config/update-sources.json；pack.ps1 打包时整体替换，不要手改这里。
+  // 0.5.1 线的静态源是旧仓 GenshinRoutePlayer-update-index 的 release-index 分支：gitee primary + github 镜像；
+  // 换源只改 config/update-sources.json 并重新打包，客户端只读包内文件，没有运行时换源开关。
+  "sources": [{"name":"gitee","baseUrl":"https://gitee.com/y_k0819/GenshinRoutePlayer-update-index/raw/release-index/","manifestPath":"manifest.json","primary":true},{"name":"github","baseUrl":"https://raw.githubusercontent.com/Yk819/GenshinRoutePlayer-update-index/release-index/","manifestPath":"manifest.json","primary":false}],
+  "bootstrapUrls": ["https://gitee.com/y_k0819/3489-update/raw/main/bootstrap.json","https://raw.githubusercontent.com/Yk819/3489-update/main/bootstrap.json"],
+  "appExecutable": "GenshinRoutePlayer.App.exe",
+  "restartAfterApply": true,
+  "manifestTimeoutSeconds": 5,
+  // 对象下载超时（秒）：缺省 = max(5, manifestTimeoutSeconds × 4)（迁移前的派生值，本模板即 20）。
+  "objectTimeoutSeconds": 20,
+  "objectRetryCount": 3,
+  // 重试退避基数（毫秒）：第 n 次失败后等待 objectRetryDelayMilliseconds × n（迁移前的写死值 100）。
+  "objectRetryDelayMilliseconds": 100,
+  "sourceSpeedTestEnabled": true,
+  "sourceSpeedTimeoutMilliseconds": 3000,
+  // 单源时该值不参与排序（只在多于一个可用源时用于同档偏好）；换源后与新源名保持一致，便于日志阅读。
+  "preferredSourceName": "gitee",
+  "waitTimeoutSeconds": 180,
+
+  "updater1Executable": "updater/GenshinRoutePlayer.Updater.exe",
+  "updater2Executable": "updater2/GenshinRoutePlayer.Updater2.exe",
+  // 模板占位：真实值由 packaging/pack.ps1 从 Updater2 自报的 updater2.version 注入（TASK-195）；
+  // 唯一来源是 src/GenshinRoutePlayer.Updater.Core/Runtime/UpdaterProtocol.cs，守卫测试 VersionSourceTests 锁住这一行与它相等。
+  "updater2Version": "0.2.0",
+  "handoffAckTimeoutSeconds": 30,
+  "handoffRetakeTimeoutSeconds": 30,
+  "lockTimeoutSeconds": 10,
+  "maxHandoffAttempts": 3,
+  "maxRounds": 8,
+  "forceSinglePhase": false
+}

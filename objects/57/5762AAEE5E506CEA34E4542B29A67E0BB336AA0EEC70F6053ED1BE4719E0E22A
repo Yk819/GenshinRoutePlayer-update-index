@@ -1,0 +1,110 @@
+﻿<#
+.SYNOPSIS
+    把 GenshinRoutePlayer 安装到本机目录（默认 Program Files），并修好权限。
+
+.DESCRIPTION
+    程序把设置/日志/更新状态放在安装目录的 app\data 下，更新时还要替换安装目录里的文件。
+    标准用户对 Program Files 没有写权限，所以安装脚本（管理员）一次性给 Users 组授予
+    “修改”权限。这跟 Electron 类应用的常规做法一致；不授权就只能每次以管理员身份运行，
+    而更新进程也无法写入。
+
+    直接双击运行即可：脚本检测到没有写权限时会自己请求提权。
+
+.PARAMETER Destination
+    安装目录，默认 %ProgramFiles%\GenshinRoutePlayer。
+
+.PARAMETER Shortcut
+    在开始菜单创建“GenshinRoutePlayer”快捷方式（指向 启动 GenshinRoutePlayer.vbs）。
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+#>
+param(
+    [string]$Destination = (Join-Path $env:ProgramFiles 'GenshinRoutePlayer'),
+    [switch]$Shortcut
+)
+
+$ErrorActionPreference = 'Stop'
+
+$source = Split-Path -Parent $PSScriptRoot
+if (-not (Test-Path (Join-Path $source 'app\GenshinRoutePlayer.App.exe'))) {
+    throw "这里不像安装包目录（缺少 app\GenshinRoutePlayer.App.exe）：$source"
+}
+
+function Test-Writable([string]$Path) {
+    try {
+        New-Item -ItemType Directory -Force -Path $Path | Out-Null
+        $probe = Join-Path $Path ('.probe-' + [guid]::NewGuid().ToString('N'))
+        Set-Content -LiteralPath $probe -Value 'probe' -Encoding ASCII
+        Remove-Item -LiteralPath $probe -Force
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$isAdmin = (New-Object Security.Principal.WindowsPrincipal $identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+if (-not $isAdmin -and -not (Test-Writable $Destination)) {
+    Write-Host '安装到需要管理员权限的目录，正在请求提权…'
+    $arguments = @(
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', ('"' + $PSCommandPath + '"'),
+        '-Destination', ('"' + $Destination + '"')
+    )
+    if ($Shortcut) { $arguments += '-Shortcut' }
+    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $arguments
+    exit 0
+}
+
+Write-Host "安装目录：$Destination"
+New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+
+# 保留用户数据：app\data 不参与覆盖
+$dataDir = Join-Path $Destination 'app\data'
+$robocopyArgs = @($source, $Destination, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP',
+    '/XF', 'desktop.ini', 'Thumbs.db')
+if (Test-Path -LiteralPath $dataDir) {
+    $robocopyArgs += @('/XD', $dataDir)
+}
+
+& robocopy @robocopyArgs | Out-Null
+$code = $LASTEXITCODE
+if ($code -ge 8) {
+    throw "复制文件失败（robocopy exit $code）"
+}
+
+if ($isAdmin) {
+    # Users 组 SID：S-1-5-32-545，用 SID 避免不同语言的组名差异
+    Write-Host '给 Users 组授予“修改”权限（程序数据与自更新都需要）…'
+    & icacls $Destination /grant '*S-1-5-32-545:(OI)(CI)M' /T /C /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning '设置权限失败：标准用户可能无法保存设置或自动更新。'
+    }
+}
+else {
+    Write-Warning '未以管理员身份运行：无法修改 ACL。若之后出现“程序目录不可写”，请用管理员重新运行本脚本。'
+}
+
+if ($Shortcut) {
+    $vbs = Join-Path $Destination '启动 GenshinRoutePlayer.vbs'
+    $startMenu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
+    $link = Join-Path $startMenu 'GenshinRoutePlayer.lnk'
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($link)
+    $shortcut.TargetPath = $vbs
+    $shortcut.WorkingDirectory = $Destination
+    $shortcut.IconLocation = (Join-Path $Destination 'GenshinRoutePlayer.App.exe') + ',0'
+    $shortcut.Save()
+    Write-Host "已创建开始菜单快捷方式：$link"
+}
+
+$launcher = Join-Path $Destination '启动 GenshinRoutePlayer.vbs'
+Write-Host ''
+Write-Host '安装完成。'
+Write-Host "启动方式：$launcher"
+Write-Host "更新组件：$(Join-Path $Destination 'updater')"
+Write-Host "用户数据：$dataDir（升级不会覆盖）"
